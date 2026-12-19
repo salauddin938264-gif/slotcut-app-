@@ -1,0 +1,50 @@
+name: Build SlotCut APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+          mkdir -p src_app
+          unzip -q "$ZIP" -d src_app
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Accept SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Build APK
+        run: |
+          ROOT=$(dirname "$(find src_app -name settings.gradle.kts | head -n 1)")
+          cd "$ROOT"
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA \
+              -keysize 2048 -validity 10000 -dname "CN=Debug,O=Android,C=US"
+          fi
+          gradle :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/SlotCut.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SlotCut-APK
+          path: SlotCut.apk
